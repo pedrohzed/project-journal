@@ -3,9 +3,36 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Devpaper - Create account</title>
+    <title>Devpaper - Register</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename="css/style.css")}}">
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
 </head>
-<body>
-    
+<body class="auth-body">
+    <main class="container">
+        <form>
+            <div class="logo-auth">
+                <a href="/">
+                    <img src="{{ url_for('static', filename="/img/Devpaperlogo.png") }}" alt="Devpaperlogo">
+                </a>
+            </div>
+            <div class="input-box">
+                <input placeholder="Put your name" type="text">
+                <i class="bx bxs-user"></i>
+            </div>
+            <div class="input-box">
+                <input placeholder="Put your email" type="email">
+                <i class="bx bxs-envelope"></i>
+            </div>
+            <div class="input-box">
+                <input placeholder="Put your password" type="password">
+                <i class="bx bxs-lock-alt"></i>
+            </div>
+            <div class="auth-btn">
+                <button type="submit">Register</button>
+            </div>
+            <div>
+                <p>Already have an account? <a href="/login"> Login</a></p>
+            </div>
+        </form>
 </body>
 </html>
