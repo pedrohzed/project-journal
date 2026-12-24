@@ -10,22 +10,22 @@
 </head>
 <body class="auth-body">
     <main class="container">
-        <form>
+        <form action="" method="post">
             <div class="logo-auth">
                 <a href="/">
-                    <img src="{{ url_for('static', filename="/img/Devpaperlogo.png") }}" alt="Devpaperlogo">
+                    <img src="{{ url_for('static', filename="img/Devpaperlogo.png") }}" alt="Devpaperlogo">
                 </a>
             </div>
             <div class="input-box">
-                <input placeholder="Put your name" type="text">
+                <input placeholder="Put your name" type="text" name="nameForm" id="">
                 <i class="bx bxs-user"></i>
             </div>
             <div class="input-box">
-                <input placeholder="Put your email" type="email">
+                <input placeholder="Put your email" type="email" name="emailForm" id="">
                 <i class="bx bxs-envelope"></i>
             </div>
             <div class="input-box">
-                <input placeholder="Put your password" type="password">
+                <input placeholder="Put your password" type="password" name="passwordForm" id="">
                 <i class="bx bxs-lock-alt"></i>
             </div>
             <div class="auth-btn">
@@ -35,5 +35,6 @@
                 <p>Already have an account? <a href="/login"> Login</a></p>
             </div>
         </form>
+    </main>
 </body>
 </html>
