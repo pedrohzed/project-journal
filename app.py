@@ -5,54 +5,90 @@ from models import User
 from db import db
 import os
 import hashlib
+from sqlalchemy.exc import SQLAlchemyError
 
 load_dotenv()
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.getenv('SECRET_KEY')
-lm = LoginManager(app)
-app.config['SQLALCHEMY_DATABASE_URI'] = "sqlite:///database.db"
+
+def get_database_uri() -> str:
+    database_url: str = os.getenv("DATABASE_URL", "sqlite:///database.db")
+    if database_url.startswith("postgres://"):
+        database_url = database_url.replace("postgres://", "postgresql://", 1)
+    return database_url
+
+app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', "DEV_SECRET_KEY")
+app.config["SQLALCHEMY_DATABASE_URI"] = get_database_uri()
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "pool_pre_ping": True,
+    "pool_recycle": 300,
+}
+
 db.init_app(app)
+
+lm = LoginManager(app)
+lm.login_view = "login"
 
 def hash(txt):
     hash_obj = hashlib.sha256(txt.encode('utf-8'))
     return hash_obj.hexdigest()
 
 @lm.user_loader
-def user_loader(id):
-    user = db.session.query(User).filter_by(id=id).first()
-    return user
+def user_loader(user_id):
+    try:
+        return db.session.get(User, int(user_id))
+    except (ValueError, SQLAlchemyError):
+        return None
+
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html"), 200
 
 @app.route("/dashboard")
 @login_required
 def dashboard():
-    return render_template("dashboard.html")
+    return render_template("dashboard.html", user=current_user), 200
 
 @app.route("/login", methods=['GET', 'POST'])
 def login():
     if request.method == 'GET':
-        return render_template("login.html")
-    elif request.method == 'POST':
-        email = request.form['emailForm']
-        password = request.form['passwordForm']
+        return render_template("login.html"), 200
+    try:
+        email = request.form.get("emailForm", "").strip().lower()
+        password = request.form.get("passwordForm", "")
+
+        if not email or not password:
+            return "Email and password are required", 400
         
-        user = db.session.query(User).filter_by(email=email, password=hash(password)).first()
+        user =db.session.query(User).filter_by(email=email, password=hash(password)).first()
         if not user:
-            return 'Incorrect email or password'
+            return "Incorrect email or password", 401
+        
         login_user(user)
         return redirect(url_for('dashboard'))
+        
+    except SQLAlchemyError:
+        db.session.rollback()
+        return "Database error during login", 500
+    
         
 @app.route("/register", methods=['GET', 'POST'])
 def register():
     if request.method == 'GET':
-        return render_template('register.html')
-    elif request.method == 'POST':
-        name = request.form['nameForm']
-        email = request.form['emailForm']
-        password = request.form['passwordForm']
+        return render_template('register.html'), 200
+    
+    try:
+        name = request.form.get("nameForm", "").strip()
+        email = request.form.get("emailForm", "").strip().lower()
+        password = request.form.get("passwordForm", "")
+        
+        if not name or not email or not password:
+            return "All fields are required", 400
+        
+        existing_user = db.session.query(User).filter_by(email=email).first()
+        if existing_user:
+            return "Email already registered", 409
 
         new_user = User(name = name, email = email, password = hash(password))
         db.session.add(new_user)
@@ -61,6 +97,14 @@ def register():
         login_user(new_user)
         
         return redirect(url_for('dashboard'))
+    except SQLAlchemyError:
+        db.session.rollback()
+        return "Database error during registration", 500
+@app.route("/logout")
+@login_required
+def logout():
+    logout_user()
+    return redirect(url_for("index"))
         
 if __name__ == "__main__":
     with app.app_context():
