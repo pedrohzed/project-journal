@@ -27,6 +27,9 @@ app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
 
 db.init_app(app)
 
+with app.app_context():
+    db.create_all()
+
 lm = LoginManager(app)
 lm.login_view = "login"
 
