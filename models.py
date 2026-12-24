@@ -10,4 +10,4 @@ class User(UserMixin, db.Model):
     
     email = db.Column(db.String(90), unique=True)
     
-    password = db.Column(db.String())
+    password = db.Column(db.String(255))
