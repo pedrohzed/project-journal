@@ -1,12 +1,11 @@
 from flask import Flask, render_template, redirect, request, url_for
 from flask_login import LoginManager, login_user, login_required, logout_user, current_user
 from dotenv import load_dotenv
-from models import User
+from models import User, Project
 from db import db
 import os
-import hashlib
 from sqlalchemy.exc import SQLAlchemyError
-
+from flask_migrate import Migrate
 load_dotenv()
 
 app = Flask(__name__)
@@ -26,16 +25,11 @@ app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
 }
 
 db.init_app(app)
+migrate = Migrate(app, db)
 
-with app.app_context():
-    db.create_all()
 
 lm = LoginManager(app)
 lm.login_view = "login"
-
-def hash(txt):
-    hash_obj = hashlib.sha256(txt.encode('utf-8'))
-    return hash_obj.hexdigest()
 
 @lm.user_loader
 def user_loader(user_id):
@@ -64,8 +58,8 @@ def login():
         if not email or not password:
             return "Email and password are required", 400
         
-        user =db.session.query(User).filter_by(email=email, password=hash(password)).first()
-        if not user:
+        user =db.session.query(User).filter_by(email=email).first()
+        if not user or not user.check_password(password):
             return "Incorrect email or password", 401
         
         login_user(user)
@@ -73,6 +67,7 @@ def login():
         
     except SQLAlchemyError:
         db.session.rollback()
+        app.logger.exception("database error while login account")
         return "Database error during login", 500
     
         
@@ -83,17 +78,19 @@ def register():
     
     try:
         name = request.form.get("nameForm", "").strip()
+        username = request.form.get("usernameForm", "").strip().lower()
         email = request.form.get("emailForm", "").strip().lower()
         password = request.form.get("passwordForm", "")
         
-        if not name or not email or not password:
+        if not username or not name or not email or not password:
             return "All fields are required", 400
         
         existing_user = db.session.query(User).filter_by(email=email).first()
         if existing_user:
             return "Email already registered", 409
 
-        new_user = User(name = name, email = email, password = hash(password))
+        new_user = User(name = name, email = email, username=username)
+        new_user.set_password(password)
         db.session.add(new_user)
         db.session.commit()
         
@@ -102,6 +99,7 @@ def register():
         return redirect(url_for('dashboard'))
     except SQLAlchemyError:
         db.session.rollback()
+        app.logger.exception("database error while creating account")
         return "Database error during registration", 500
 @app.route("/logout")
 @login_required
@@ -110,6 +108,4 @@ def logout():
     return redirect(url_for("index"))
         
 if __name__ == "__main__":
-    with app.app_context():
-        db.create_all()
     app.run(debug=True)
