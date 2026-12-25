@@ -4,7 +4,8 @@ from dotenv import load_dotenv
 from models import User, Project
 from db import db
 import os
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import or_
+from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from flask_migrate import Migrate
 load_dotenv()
 
@@ -85,9 +86,9 @@ def register():
         if not username or not name or not email or not password:
             return "All fields are required", 400
         
-        existing_user = db.session.query(User).filter_by(email=email).first()
+        existing_user = db.session.query(User).filter(or_(User.email==email, User.username==username)).first()
         if existing_user:
-            return "Email already registered", 409
+            return "Email or username already registered", 409
 
         new_user = User(name = name, email = email, username=username)
         new_user.set_password(password)
