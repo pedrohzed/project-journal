@@ -1,7 +1,7 @@
 from flask import Flask, render_template, redirect, request, url_for
 from flask_login import LoginManager, login_user, login_required, logout_user, current_user
 from dotenv import load_dotenv
-from models import User, Project
+from models import User, Project, DefaultProjectTypes
 from db import db
 import os
 from sqlalchemy import or_
@@ -107,6 +107,50 @@ def register():
 def logout():
     logout_user()
     return redirect(url_for("index"))
+
+@app.route("/projects/new", methods=["GET","POST"])
+@login_required
+def create_project():
+    if request.method == "GET":
+        return render_template("create_project.html", project_types=DefaultProjectTypes),200
+    try:
+        title = request.form.get("titleForm","").strip()
+        slug = request.form.get("slugForm", "").strip().lower()
+        description = request.form.get("descriptionForm", "")
+        project_type = request.form.get("projectTypeForm", "").strip().lower()
+        image_url = request.form.get("imgForm", "").strip() or None
         
+        if not title or not slug or not description or not project_type:
+            return "Required fields are missing", 400
+        
+        if image_url and not image_url.startswith(("http://","https://")):
+            return "image must starts with http:// or https://", 400
+        
+        existing = db.session.query(Project).filter_by(user_id=current_user.id,slug=slug,).first()
+        
+        if existing:
+            return "You already have a Project with this slug", 409
+        
+        new_project = Project(
+            user_id=current_user.id,
+            title=title,
+            slug=slug,
+            description=description,
+            project_type=project_type,
+            image_url=image_url,
+        )
+        
+        db.session.add(new_project)
+        db.session.commit()
+        return redirect(url_for("dashboard"))
+    
+    except IntegrityError:
+        db.session.rollback()
+        return "You already have a Project with this slug", 409
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("Database error while creating project")
+        return "Database error while creating Project", 500
+    
 if __name__ == "__main__":
     app.run(debug=True)
