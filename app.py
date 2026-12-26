@@ -8,8 +8,16 @@ from sqlalchemy import or_
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from flask_migrate import Migrate
 load_dotenv()
+import re
 
 app = Flask(__name__)
+
+SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+def is_valid_slug(slug: str) -> bool:
+    if not (2 <= len(slug) <= 200):
+        return False
+    return bool(SLUG_PATTERN.fullmatch(slug))
 
 def get_database_uri() -> str:
     database_url: str = os.getenv("DATABASE_URL", "sqlite:///database.db")
@@ -46,8 +54,13 @@ def index():
 @app.route("/dashboard")
 @login_required
 def dashboard():
-    return render_template("dashboard.html", user=current_user), 200
-
+    try:
+        projects: list[Project] = (db.session.query(Project).filter_by(user_id=current_user.id).order_by(Project.created_at.desc()).all())
+        return render_template("dashboard.html", user=current_user, projects=projects), 200
+    except SQLAlchemyError:
+        app.logger.exception("Database error while loading dashboard")
+        return "Database error while loading dashboard", 500
+        
 @app.route("/login", methods=['GET', 'POST'])
 def login():
     if request.method == 'GET':
@@ -116,12 +129,21 @@ def create_project():
     try:
         title = request.form.get("titleForm","").strip()
         slug = request.form.get("slugForm", "").strip().lower()
-        description = request.form.get("descriptionForm", "")
-        project_type = request.form.get("projectTypeForm", "").strip().lower()
+        description = request.form.get("descriptionForm", "").strip()
+        project_type = request.form.get("projectTypeForm", "").strip()
         image_url = request.form.get("imgForm", "").strip() or None
         
         if not title or not slug or not description or not project_type:
-            return "Required fields are missing", 400
+                return "Required fields are missing", 400
+                
+        
+        try:
+            validate_type = DefaultProjectTypes(project_type).value
+        except ValueError:
+            return "Invalid project type", 400
+        
+        if not is_valid_slug(slug):
+            return "Invalid slug format", 400
         
         if image_url and not image_url.startswith(("http://","https://")):
             return "image must starts with http:// or https://", 400
@@ -136,8 +158,8 @@ def create_project():
             title=title,
             slug=slug,
             description=description,
-            project_type=project_type,
             image_url=image_url,
+            project_type=validate_type,
         )
         
         db.session.add(new_project)
